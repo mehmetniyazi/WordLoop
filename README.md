@@ -140,14 +140,28 @@ WordLoop/
 │   ├── main/
 │   │   ├── java/com/neostudio/wordloop/
 │   │   │   ├── MainActivity.kt      # App entry point
-│   │   │   └── ui/theme/            # Colors, typography, theme
+│   │   │   └── ui/                  # App screens (Today, Words, Add, Profile, study flows)
 │   │   ├── res/                     # Icons, strings, resources
 │   │   └── AndroidManifest.xml
 │   ├── test/                        # Unit tests
 │   └── androidTest/                 # Instrumented UI tests
+├── designsystem/                    # Neo design system, shared by all NeoStudio apps
+│   └── src/main/java/com/neostudio/designsystem/
+│       ├── theme/                   # Color, type, spacing, shape tokens + NeoTheme
+│       ├── icons/                   # Neo stroke icon set
+│       ├── components/              # Buttons, cards, inputs, flip card, quiz options…
+│       └── catalog/                 # NeoCatalog: live reference of every component
+├── docs/LEARNING_PATTERN.md         # How the weekly loop and spaced repetition work
 ├── gradle/libs.versions.toml        # Dependency version catalog
 └── build.gradle.kts
 ```
+
+## 🎨 Design system
+
+The UI is built on **Neo**, a reusable design system in the `:designsystem` module, layered on Material 3.
+Screens read tokens through `NeoTheme.colors`, `NeoTheme.typography`, `NeoTheme.spacing` and `NeoTheme.shapes`,
+and use `Neo*` components. A Material 3 component Neo doesn't wrap yet still picks up Neo colors and type.
+Open **Profile → Design system** in the app to see every component.
 
 ## 🔒 Privacy
 

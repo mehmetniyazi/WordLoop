@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "WordLoop"
 include(":app")
+include(":designsystem")
