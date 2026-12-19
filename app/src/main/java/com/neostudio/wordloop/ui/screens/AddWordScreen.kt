@@ -44,12 +44,16 @@ import com.neostudio.designsystem.components.NeoTopBar
 import com.neostudio.designsystem.icons.NeoIcons
 import com.neostudio.designsystem.theme.NeoTheme
 import com.neostudio.designsystem.theme.NeoTone
+import com.neostudio.wordloop.data.Languages
+import com.neostudio.wordloop.data.Settings
+import com.neostudio.wordloop.data.WordDraft
+import com.neostudio.wordloop.data.db.WordSource
 import com.neostudio.wordloop.ui.sample.SampleData
 import com.neostudio.wordloop.ui.theme.WordLoopTheme
 
 /** Add words by typing them, or by picking them from a screenshot's recognised text. */
 @Composable
-fun AddWordScreen() {
+fun AddWordScreen(settings: Settings, onAdd: (List<WordDraft>) -> Unit) {
     val c = NeoTheme.colors
     val s = NeoTheme.spacing
     var mode by remember { mutableIntStateOf(0) }
@@ -60,63 +64,75 @@ fun AddWordScreen() {
             verticalArrangement = Arrangement.spacedBy(s.lg),
         ) {
             NeoSegmentedControl(listOf("Type it", "Screenshot"), mode, { mode = it }, icons = listOf(NeoIcons.Text, NeoIcons.Camera))
-            if (mode == 0) AddByText() else AddByScreenshot()
+            if (mode == 0) AddByText(settings, onAdd) else AddByScreenshot(onAdd)
         }
     }
 }
 
 @Composable
-private fun AddByText() {
+private fun AddByText(settings: Settings, onAdd: (List<WordDraft>) -> Unit) {
     val c = NeoTheme.colors
-    val s = NeoTheme.spacing
-    var word by remember { mutableStateOf("serendipity") }
-    var sentence by remember { mutableStateOf("Finding that café was pure serendipity.") }
-    var saved by remember { mutableStateOf(false) }
+    var word by remember { mutableStateOf("") }
+    var translation by remember { mutableStateOf("") }
+    var sentence by remember { mutableStateOf("") }
+    var sentenceTranslation by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf<String?>(null) }
+    val sentenceError = if (sentence.isNotBlank() && word.isNotBlank() && !sentence.contains(word.trim(), ignoreCase = true)) "The sentence should contain “${word.trim()}”." else null
+    val pair = "${Languages.code(settings.learningLanguage)} → ${Languages.code(settings.nativeLanguage)}"
 
+    NeoTextField(word, { word = it; saved = null }, label = "Word or phrase (${settings.learningLanguage})", placeholder = "e.g. serendipity")
     NeoTextField(
-        word, { word = it; saved = false },
-        label = "Word or phrase",
-        placeholder = "e.g. serendipity",
-        trailing = { NeoIconButton(NeoIcons.Volume, "Listen", {}) },
+        translation, { translation = it; saved = null },
+        label = "Translation (${settings.nativeLanguage})",
+        placeholder = "e.g. mutlu tesadüf",
+        helper = "Type it for now. Automatic on-device translation comes later.",
+        trailing = { NeoTag(pair) },
     )
-    // Translation comes back automatically from the on-device translator.
-    NeoCard(Modifier.fillMaxWidth(), style = NeoCardStyle.Muted) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("TRANSLATION", style = NeoTheme.typography.overline, color = c.textSecondary, modifier = Modifier.weight(1f))
-            NeoTag("EN → TR", icon = NeoIcons.Sparkle)
-        }
-        Spacer(Modifier.height(s.xs))
-        Text(if (word.isBlank()) "—" else "mutlu tesadüf", style = NeoTheme.typography.title, color = c.textPrimary)
-        Text("Edit it if it's not quite right.", style = NeoTheme.typography.caption, color = c.textSecondary)
-    }
     NeoTextField(
-        sentence, { sentence = it },
+        sentence, { sentence = it; saved = null },
         label = "Sentence",
         placeholder = "Where did you see it?",
         helper = "You'll practise the word inside this sentence.",
+        error = sentenceError,
         singleLine = false,
         minLines = 2,
     )
-    if (sentence.isNotBlank() && word.isNotBlank()) {
+    NeoTextField(sentenceTranslation, { sentenceTranslation = it }, label = "Sentence translation (optional)", singleLine = false)
+    if (sentence.isNotBlank() && word.isNotBlank() && sentenceError == null) {
         NeoCard(Modifier.fillMaxWidth()) {
             Text("PREVIEW", style = NeoTheme.typography.overline, color = c.textSecondary)
-            Spacer(Modifier.height(s.xs))
-            NeoSentence(sentence, word)
+            Spacer(Modifier.height(NeoTheme.spacing.xs))
+            NeoSentence(sentence, word.trim())
         }
     }
-    if (saved) NeoBanner("Added to this week", message = "“$word” will show up in today's session.", tone = NeoTone.Success)
-    NeoButton("Add word", { saved = true }, Modifier.fillMaxWidth(), size = NeoButtonSize.Large, leadingIcon = NeoIcons.Plus, enabled = word.isNotBlank())
+    saved?.let { NeoBanner("Added to this week", message = "“$it” is saved and will show up in today's session.", tone = NeoTone.Success) }
+    NeoButton(
+        "Add word",
+        {
+            onAdd(listOf(WordDraft(word, translation, sentence, sentenceTranslation, WordSource.Text)))
+            saved = word.trim()
+            word = ""; translation = ""; sentence = ""; sentenceTranslation = ""
+        },
+        Modifier.fillMaxWidth(),
+        size = NeoButtonSize.Large,
+        leadingIcon = NeoIcons.Plus,
+        enabled = word.isNotBlank() && translation.isNotBlank() && sentenceError == null,
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddByScreenshot() {
+private fun AddByScreenshot(onAdd: (List<WordDraft>) -> Unit) {
     val c = NeoTheme.colors
     val s = NeoTheme.spacing
     var picked by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(setOf("serendipity", "meticulous")) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var translations by remember { mutableStateOf(mapOf<String, String>()) }
+    var savedCount by remember { mutableStateOf(0) }
+    val text = SampleData.recognizedText
 
     if (!picked) {
+        if (savedCount > 0) NeoBanner("Added to this week", message = "$savedCount words saved.", tone = NeoTone.Success)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -126,8 +142,8 @@ private fun AddByScreenshot() {
             NeoEmptyState(
                 icon = NeoIcons.Camera,
                 title = "Learn from a screenshot",
-                message = "Pick a screenshot or share one from any app. Text is read on your device, then you tap the words you want.",
-                action = { NeoButton("Choose screenshot", { picked = true }, leadingIcon = NeoIcons.Camera) },
+                message = "Reading text from your screenshots comes next. For now, try it with a sample text.",
+                action = { NeoButton("Use sample text", { picked = true; savedCount = 0 }, leadingIcon = NeoIcons.Camera) },
             )
         }
         return
@@ -136,7 +152,7 @@ private fun AddByScreenshot() {
     NeoSectionHeader("Tap the words to learn", action = { NeoButton("Change", { picked = false }, variant = NeoButtonVariant.Ghost, size = NeoButtonSize.Small) })
     NeoCard(Modifier.fillMaxWidth(), style = NeoCardStyle.Muted) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SampleData.recognizedText.split(" ").forEach { token ->
+            text.split(" ").forEach { token ->
                 val clean = token.trim(',', '.', '!', '?').lowercase()
                 if (clean.length > 3) {
                     NeoChip(token.trim(',', '.'), clean in selected, { selected = if (clean in selected) selected - clean else selected + clean })
@@ -151,10 +167,12 @@ private fun AddByScreenshot() {
         selected.forEach { w ->
             NeoCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(w, style = NeoTheme.typography.titleSmall, color = c.textPrimary)
-                        Text("Translating…", style = NeoTheme.typography.caption, color = c.textSecondary)
-                    }
+                    NeoTextField(
+                        translations[w].orEmpty(), { translations = translations + (w to it) },
+                        Modifier.weight(1f),
+                        label = w,
+                        placeholder = "Translation",
+                    )
                     Spacer(Modifier.width(s.sm))
                     NeoIconButton(NeoIcons.Close, "Remove $w", { selected = selected - w })
                 }
@@ -163,7 +181,11 @@ private fun AddByScreenshot() {
     }
     NeoButton(
         "Add ${selected.size} words",
-        {},
+        {
+            onAdd(selected.map { w -> WordDraft(w, translations[w].orEmpty(), sentenceContaining(text, w), source = WordSource.Screenshot) })
+            savedCount = selected.size
+            selected = emptySet(); translations = emptyMap(); picked = false
+        },
         Modifier.fillMaxWidth(),
         size = NeoButtonSize.Large,
         leadingIcon = NeoIcons.Plus,
@@ -171,6 +193,10 @@ private fun AddByScreenshot() {
     )
 }
 
+/** The sentence of [text] that contains [word], so the word is practised where it was found. */
+private fun sentenceContaining(text: String, word: String): String =
+    text.split(Regex("(?<=[.!?])\\s+")).firstOrNull { it.contains(word, ignoreCase = true) }?.trim() ?: text
+
 @Preview(heightDp = 1000)
 @Composable
-private fun AddPreview() = WordLoopTheme(darkTheme = false) { AddWordScreen() }
+private fun AddPreview() = WordLoopTheme(darkTheme = false) { AddWordScreen(Settings(), {}) }

@@ -37,13 +37,15 @@ import com.neostudio.designsystem.icons.NeoIcons
 import com.neostudio.designsystem.theme.NeoTheme
 import com.neostudio.designsystem.theme.NeoTone
 import com.neostudio.wordloop.ui.sample.SampleData
-import com.neostudio.wordloop.ui.sample.Word
+import com.neostudio.wordloop.data.Word
 import com.neostudio.wordloop.ui.theme.WordLoopTheme
 
 /** Stage 1 of a session ("Meet"): flashcards, each word shown inside its own sentence. */
 @Composable
 fun StudyScreen(
-    words: List<Word> = SampleData.thisWeek,
+    words: List<Word>,
+    learningLanguage: String,
+    nativeLanguage: String,
     onClose: () -> Unit,
     onFinished: () -> Unit,
 ) {
@@ -69,7 +71,7 @@ fun StudyScreen(
                 modifier = Modifier.fillMaxWidth().height(420.dp),
                 front = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.lg)) {
-                        NeoTag("English")
+                        NeoTag(learningLanguage)
                         Text(word.term, style = NeoTheme.typography.display, textAlign = TextAlign.Center)
                         NeoSentence(word.sentence, word.term, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(s.sm))
@@ -78,11 +80,11 @@ fun StudyScreen(
                 },
                 back = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.md)) {
-                        NeoTag("Turkish", tone = NeoTone.Primary)
-                        Text(word.translation, style = NeoTheme.typography.headline, textAlign = TextAlign.Center)
+                        NeoTag(nativeLanguage, tone = NeoTone.Primary)
+                        Text(word.translation.ifBlank { "No translation yet" }, style = NeoTheme.typography.headline, textAlign = TextAlign.Center)
                         Text(word.sentenceTranslation, style = NeoTheme.typography.sentence, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(s.sm))
-                        NeoMasteryDots(level = word.mastery)
+                        NeoMasteryDots(level = word.level)
                     }
                 },
             )
@@ -113,4 +115,4 @@ fun SessionHeader(step: Int, total: Int, label: String, onClose: () -> Unit) {
 
 @Preview
 @Composable
-private fun StudyPreview() = WordLoopTheme(darkTheme = false) { StudyScreen(onClose = {}, onFinished = {}) }
+private fun StudyPreview() = WordLoopTheme(darkTheme = false) { StudyScreen(SampleData.words, "English", "Turkish", onClose = {}, onFinished = {}) }

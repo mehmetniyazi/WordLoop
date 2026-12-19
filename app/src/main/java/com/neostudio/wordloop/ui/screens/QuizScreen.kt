@@ -32,41 +32,49 @@ import com.neostudio.designsystem.components.NeoSentence
 import com.neostudio.designsystem.components.NeoSentenceMode
 import com.neostudio.designsystem.theme.NeoTheme
 import com.neostudio.designsystem.theme.NeoTone
+import com.neostudio.wordloop.data.ClozeQuestion
 import com.neostudio.wordloop.ui.sample.SampleData
+import androidx.compose.runtime.mutableStateListOf
 import com.neostudio.wordloop.ui.theme.WordLoopTheme
 
 /** Stage 2 ("Recall"): pick the word that completes its own sentence. */
 @Composable
 fun QuizScreen(
     title: String = "Weekly review",
-    questions: List<SampleData.ClozeQuestion> = SampleData.quiz,
+    questions: List<ClozeQuestion>,
+    onAnswer: (wordId: Long, correct: Boolean) -> Unit,
     onClose: () -> Unit,
     onFinished: () -> Unit,
 ) {
     val c = NeoTheme.colors
     val s = NeoTheme.spacing
+    // A wrong answer puts the word back at the end of this session once more.
+    val queue = remember(questions) { mutableStateListOf(*questions.toTypedArray()) }
+    val requeued = remember(questions) { mutableSetOf<Long>() }
     var index by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<String?>(null) }
     var checked by remember { mutableStateOf(false) }
-    val q = questions[index]
+    val q = queue[index]
     val answer = q.word.term
     val isCorrect = selected == answer
 
     Column(Modifier.fillMaxSize().background(c.background).statusBarsPadding().navigationBarsPadding()) {
-        SessionHeader(step = index + 1, total = questions.size, label = "$title · Fill the blank", onClose = onClose)
+        SessionHeader(step = index + 1, total = queue.size, label = "$title · Fill the blank", onClose = onClose)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = s.screen),
             verticalArrangement = Arrangement.spacedBy(s.md),
         ) {
             Text("Which word completes the sentence?", style = NeoTheme.typography.title, color = c.textPrimary)
             NeoCard(Modifier.fillMaxWidth(), style = NeoCardStyle.Muted) {
+                // Words saved without a usable sentence are asked through their translation instead.
+                val sentence = if (q.word.sentence.contains(answer, ignoreCase = true)) q.word.sentence else "$answer = ${q.word.translation.ifBlank { "?" }}"
                 NeoSentence(
-                    sentence = q.word.sentence,
+                    sentence = sentence,
                     target = answer,
                     mode = NeoSentenceMode.Blank,
                     filledWith = if (checked) answer else selected,
                 )
-                Text(q.word.sentenceTranslation, style = NeoTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = s.sm))
+                Text(q.word.sentenceTranslation.ifBlank { q.word.translation }, style = NeoTheme.typography.bodySmall, color = c.textSecondary, modifier = Modifier.padding(top = s.sm))
             }
             q.options.forEachIndexed { i, option ->
                 val state = when {
@@ -88,11 +96,14 @@ fun QuizScreen(
                 NeoButton(
                     text = if (checked) "Continue" else "Check",
                     onClick = {
-                        if (!checked) checked = true
-                        else {
+                        if (!checked) {
+                            checked = true
+                            onAnswer(q.word.id, isCorrect)
+                            if (!isCorrect && requeued.add(q.word.id)) queue.add(q.copy(options = q.options.shuffled()))
+                        } else {
                             checked = false
                             selected = null
-                            if (index < questions.lastIndex) index++ else onFinished()
+                            if (index < queue.lastIndex) index++ else onFinished()
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -106,4 +117,4 @@ fun QuizScreen(
 
 @Preview
 @Composable
-private fun QuizPreview() = WordLoopTheme(darkTheme = false) { QuizScreen(onClose = {}, onFinished = {}) }
+private fun QuizPreview() = WordLoopTheme(darkTheme = false) { QuizScreen(questions = SampleData.quiz, onAnswer = { _, _ -> }, onClose = {}, onFinished = {}) }

@@ -14,11 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -31,18 +26,19 @@ import com.neostudio.designsystem.components.NeoSegmentedControl
 import com.neostudio.designsystem.components.NeoTopBar
 import com.neostudio.designsystem.icons.NeoIcons
 import com.neostudio.designsystem.theme.NeoTheme
-import com.neostudio.wordloop.ui.sample.SampleData
+import com.neostudio.wordloop.data.Languages
+import com.neostudio.wordloop.data.Settings
 import com.neostudio.wordloop.ui.theme.WordLoopTheme
 
 /** Languages, daily goal, weekly review day. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfileScreen(onOpenDesignSystem: () -> Unit) {
+fun ProfileScreen(settings: Settings, onChange: (Settings) -> Unit, onOpenDesignSystem: () -> Unit) {
     val c = NeoTheme.colors
     val s = NeoTheme.spacing
-    var native by remember { mutableStateOf("Turkish") }
-    var learning by remember { mutableStateOf("English") }
-    var goal by remember { mutableIntStateOf(1) }
+    val native = settings.nativeLanguage
+    val learning = settings.learningLanguage
+    val goals = listOf(5, 10, 20)
 
     Column(Modifier.fillMaxSize().background(c.background)) {
         NeoTopBar("Profile", subtitle = "Settings", large = true)
@@ -52,14 +48,14 @@ fun ProfileScreen(onOpenDesignSystem: () -> Unit) {
         ) {
             NeoSectionHeader("I'm learning")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(s.sm), verticalArrangement = Arrangement.spacedBy(s.sm)) {
-                SampleData.languages.filter { it != native }.forEach { NeoChip(it, it == learning, { learning = it }) }
+                Languages.all.filter { it != native }.forEach { NeoChip(it, it == learning, { onChange(settings.copy(learningLanguage = it)) }) }
             }
             NeoSectionHeader("Translate into", Modifier.padding(top = s.md))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(s.sm), verticalArrangement = Arrangement.spacedBy(s.sm)) {
-                SampleData.languages.filter { it != learning }.forEach { NeoChip(it, it == native, { native = it }) }
+                Languages.all.filter { it != learning }.forEach { NeoChip(it, it == native, { onChange(settings.copy(nativeLanguage = it)) }) }
             }
             NeoSectionHeader("Daily goal", Modifier.padding(top = s.md))
-            NeoSegmentedControl(listOf("5 words", "10 words", "20 words"), goal, { goal = it })
+            NeoSegmentedControl(goals.map { "$it words" }, goals.indexOf(settings.dailyGoal).coerceAtLeast(0), { onChange(settings.copy(dailyGoal = goals[it])) })
 
             NeoSectionHeader("Loop", Modifier.padding(top = s.md))
             NeoCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
@@ -87,7 +83,7 @@ fun ProfileScreen(onOpenDesignSystem: () -> Unit) {
                 )
             }
             Text(
-                "Translations run on your device with Google ML Kit. Nothing you add leaves your phone.",
+                "Everything you add is saved on this phone only. Nothing is sent anywhere.",
                 style = NeoTheme.typography.caption, color = c.textSecondary,
             )
         }
@@ -96,4 +92,4 @@ fun ProfileScreen(onOpenDesignSystem: () -> Unit) {
 
 @Preview(heightDp = 1000)
 @Composable
-private fun ProfilePreview() = WordLoopTheme(darkTheme = false) { ProfileScreen {} }
+private fun ProfilePreview() = WordLoopTheme(darkTheme = false) { ProfileScreen(Settings(), {}, {}) }
